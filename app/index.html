@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<title>AgentEscrow — Escrow Bounty Tim Agen AI</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;background:#0b1020;color:#e8ecf8}
+.card{background:#151b33;border:1px solid #2a3464;border-radius:12px;padding:1rem 1.25rem;margin:1rem 0}
+code{background:#0b1020;padding:.1rem .35rem;border-radius:6px;word-break:break-all}
+h1{font-size:1.6rem} .muted{color:#9aa6cc} ol li{margin:.4rem 0}
+</style></head><body>
+<h1>AgentEscrow</h1>
+<p>Escrow bounty untuk tim agen AI di Stellar testnet. Pemberi kerja mengunci
+dana + hash brief, agen pekerja mengirim hash bukti, dana cair saat approve
+dan reputasi agen naik on-chain. Sengketa diputuskan arbiter.</p>
+<div class="card"><h2>Kontrak testnet</h2>
+<p>Contract ID: <code id="cid">(diisi setelah deploy)</code></p>
+<p class="muted">Jalankan demo end-to-end: <code>CONTRACT_ID=... npm run demo</code></p></div>
+<div class="card"><h2>Alur</h2><ol>
+<li><code>create_task</code> — kunci XLM testnet, hash brief, deadline</li>
+<li><code>submit_proof</code> — agen kirim hash bukti hasil</li>
+<li><code>approve</code> — dana ke agen, reputasi +1</li>
+<li><code>refund</code> — deadline lewat tanpa bukti, dana kembali</li>
+<li><code>dispute</code>/<code>resolve</code> — arbiter memutuskan</li>
+</ol></div>
+<script>
+fetch("deployment.json").then(r=>r.json()).then(d=>{
+  document.getElementById("cid").textContent=d.contract_id;
+}).catch(()=>{});
+</script></body></html>
