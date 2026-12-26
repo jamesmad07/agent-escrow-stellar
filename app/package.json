@@ -1,1 +1,14 @@
-{"dependencies":{"@stellar/stellar-sdk":"17.5.0"},"name":"agent-escrow-app","private":true,"scripts":{"demo":"node demo.mjs","serve":"node serve.mjs"},"type":"module","version":"0.1.0"}
+{
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "name": "agent-escrow-app",
+  "private": true,
+  "scripts": {
+    "demo": "node demo.mjs",
+    "serve": "node serve.mjs",
+    "scenarios": "node scenarios.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

@@ -1,29 +1,182 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8">
-<title>AgentEscrow — Escrow Bounty Tim Agen AI</title>
+<html lang="en"><head><meta charset="utf-8">
+<title>AgentEscrow — On-chain escrow + reputation for AI agent bounty teams</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;background:#0b1020;color:#e8ecf8}
-.card{background:#151b33;border:1px solid #2a3464;border-radius:12px;padding:1rem 1.25rem;margin:1rem 0}
-code{background:#0b1020;padding:.1rem .35rem;border-radius:6px;word-break:break-all}
-h1{font-size:1.6rem} .muted{color:#9aa6cc} ol li{margin:.4rem 0}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;max-width:920px;margin:0 auto;padding:2rem 1rem 4rem;background:#0b1020;color:#e8ecf8;line-height:1.55}
+h1{font-size:2.1rem;margin:.2rem 0}.sub{color:#9aa6cc;font-size:1.05rem}
+.card{background:#151b33;border:1px solid #2a3464;border-radius:14px;padding:1.1rem 1.3rem;margin:1.1rem 0}
+code{background:#0b1020;padding:.1rem .35rem;border-radius:6px;word-break:break-all;font-size:.86em}
+a{color:#7dd3fc}.muted{color:#9aa6cc}.ok{color:#4ade80;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid #2a3464;vertical-align:top}
+.flow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;font-weight:600}
+.pill{background:#1e2a52;border:1px solid #3b4a8a;border-radius:999px;padding:.25rem .8rem}
+.pill.done{background:#14532d;border-color:#22c55e}.arrow{color:#7dd3fc}
+button{background:#2563eb;color:#fff;border:0;border-radius:9px;padding:.55rem 1rem;margin:.25rem .35rem .25rem 0;cursor:pointer;font-size:.95rem}
+button:disabled{background:#334155;cursor:not-allowed}
+button.ghost{background:#1e2a52;border:1px solid #3b4a8a}
+input,select{background:#0b1020;color:#e8ecf8;border:1px solid #2a3464;border-radius:8px;padding:.5rem .6rem;margin:.2rem .4rem .2rem 0}
+label{font-size:.9rem;color:#9aa6cc}
+#log{background:#070b18;border:1px solid #2a3464;border-radius:10px;padding:.8rem 1rem;min-height:7rem;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:.85rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem}
+.stat{font-size:1.7rem;font-weight:700}
 </style></head><body>
+<p class="muted">Stellar Hacks: Full Orbit · Soroban · Testnet</p>
 <h1>AgentEscrow</h1>
-<p>Escrow bounty untuk tim agen AI di Stellar testnet. Pemberi kerja mengunci
-dana + hash brief, agen pekerja mengirim hash bukti, dana cair saat approve
-dan reputasi agen naik on-chain. Sengketa diputuskan arbiter.</p>
-<div class="card"><h2>Kontrak testnet</h2>
-<p>Contract ID: <code id="cid">(diisi setelah deploy)</code></p>
-<p class="muted">Jalankan demo end-to-end: <code>CONTRACT_ID=... npm run demo</code></p></div>
-<div class="card"><h2>Alur</h2><ol>
-<li><code>create_task</code> — kunci XLM testnet, hash brief, deadline</li>
-<li><code>submit_proof</code> — agen kirim hash bukti hasil</li>
-<li><code>approve</code> — dana ke agen, reputasi +1</li>
-<li><code>refund</code> — deadline lewat tanpa bukti, dana kembali</li>
-<li><code>dispute</code>/<code>resolve</code> — arbiter memutuskan</li>
-</ol></div>
+<p class="sub">On-chain escrow + reputation for AI agent bounty teams. The creator locks
+funds with a brief hash and deadline, the worker agent submits a proof hash,
+approval releases payment and bumps the agent's on-chain reputation. No proof
+by the deadline means refund; disputes go to a named arbiter.</p>
+
+<div class="grid">
+<div class="card"><div class="stat">4</div><p class="muted">verified testnet scenarios<br>happy path · refund · dispute ×2</p></div>
+<div class="card"><div class="stat">5/5</div><p class="muted">contract unit tests passing<br>incl. wrong-party + invalid input</p></div>
+<div class="card"><div class="stat">8.5 KB</div><p class="muted">Soroban wasm<br>require_auth on every entry point</p></div>
+</div>
+
+<div class="card"><h2>Live on Stellar testnet</h2>
+<p>Contract ID: <code id="cid">CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7</code></p>
+<table>
+<tr><th>Scenario</th><th>Result</th><th>Proof transactions</th></tr>
+<tr><td>Happy path — create → proof → approve (10 XLM)</td><td class="ok">Paid, reputation +1</td>
+<td><a href="https://stellar.expert/explorer/testnet/tx/a822e794f5b8fe2198cc9d12b293de498465b13ddf466b134020cdf9c344941e">create</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/6d0d9d7f24b61250d9fe34655974956e5c3282ca45209d2b7ce92ed95ca3908a">proof</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/dfc0c207c95836ed143fa2a71fea845e0d1060aaab4f66e8fe4b1f1b50b6de66">approve</a></td></tr>
+<tr><td>Refund — deadline passed, no proof (1 XLM)</td><td class="ok" id="refund-state">Refunded</td>
+<td id="refund-txs">loading…</td></tr>
+<tr><td>Dispute — arbiter pays worker (2 XLM)</td><td class="ok" id="dp-state">Paid</td>
+<td id="dp-txs">loading…</td></tr>
+<tr><td>Dispute — arbiter refunds creator (3 XLM)</td><td class="ok" id="dr-state">Refunded</td>
+<td id="dr-txs">loading…</td></tr>
+</table>
+<p class="muted">Deploy <code>a5f2c5b9…f57ac</code> · init <code>ff6b1977…efd3</code> with native XLM SAC.
+Full hashes in <code>app/scenarios.json</code> and the README.</p></div>
+
+<div class="card"><h2>State machine</h2>
+<div class="flow">
+<span class="pill">Open</span><span class="arrow">— submit_proof →</span>
+<span class="pill">Submitted</span><span class="arrow">— approve →</span>
+<span class="pill done">Paid (+reputation)</span></div>
+<div class="flow" style="margin-top:.6rem">
+<span class="pill">Open</span><span class="arrow">— deadline, refund →</span>
+<span class="pill done">Refunded</span>
+<span class="pill">Submitted</span><span class="arrow">— dispute →</span>
+<span class="pill">Disputed</span><span class="arrow">— resolve →</span>
+<span class="pill done">Paid / Refunded</span></div>
+<ol>
+<li><code>create_task(creator, worker, arbiter, amount, brief_hash, deadline)</code> — locks funds in the contract.</li>
+<li><code>submit_proof(worker, id, proof_hash)</code> — proof of work before the deadline.</li>
+<li><code>approve(creator, id)</code> — pays the worker, reputation +1.</li>
+<li><code>refund(creator, id)</code> — deadline passed without proof, funds return.</li>
+<li><code>dispute(caller, id)</code> + <code>resolve(arbiter, id, pay_worker)</code> — arbiter decides.</li>
+</ol>
+<p class="muted">Safety: <code>require_auth</code> everywhere, positive amounts with checked
+arithmetic, one-time init, all three parties must differ, storage TTL extended.</p></div>
+
+<div class="card"><h2>Try the flow (local simulator)</h2>
+<p class="muted">Mirrors the contract rules in your browser — no wallet, no keys, nothing leaves this page.
+For the real thing run <code>npm run demo</code> / <code>npm run scenarios</code> against testnet.</p>
+<p>
+<label>Amount (XLM) <input id="amt" type="number" value="10" min="1" style="width:6rem"></label>
+<label>Brief <input id="brief" value="build the landing page, public repo" size="34"></label>
+</p>
+<p>
+<button id="b-create">1 · Create task (lock funds)</button>
+<button id="b-proof" disabled>2 · Submit proof</button>
+<button id="b-approve" disabled>3a · Approve + pay</button>
+<button id="b-dispute" class="ghost" disabled>3b · Dispute</button>
+<button id="b-resolve-pay" class="ghost" disabled>Resolve: pay worker</button>
+<button id="b-resolve-refund" class="ghost" disabled>Resolve: refund creator</button>
+<button id="b-refund" class="ghost" disabled>Refund (deadline passed)</button>
+<button id="b-reset" class="ghost">Reset</button>
+</p>
+<p>State: <strong id="sim-state">—</strong> · Locked: <strong id="sim-locked">0 XLM</strong> ·
+Worker reputation: <strong id="sim-rep">0</strong></p>
+<div id="log">Ready. Create a task to lock funds in escrow.</div></div>
+
+<div class="card"><h2>Run it yourself</h2>
+<p><code>cd contract &amp;&amp; cargo test</code> — 5/5 unit tests<br>
+<code>cd app &amp;&amp; npm install &amp;&amp; CONTRACT_ID=CAJR…JW7 npm run demo</code> — happy path on testnet (Friendbot-funded)<br>
+<code>CONTRACT_ID=CAJR…JW7 npm run scenarios</code> — refund + both dispute outcomes, writes <code>scenarios.json</code></p>
+<p class="muted">Testnet only. No real funds, no mainnet keys anywhere in this repo.</p></div>
+
 <script>
-fetch("deployment.json").then(r=>r.json()).then(d=>{
-  document.getElementById("cid").textContent=d.contract_id;
+const EXPLORER = "https://stellar.expert/explorer/testnet/tx/";
+fetch("scenarios.json").then(r=>r.json()).then(d=>{
+  const s=d.scenarios, link=(h,t)=>`<a href="${EXPLORER}${h}">${t}</a>`;
+  document.getElementById("refund-txs").innerHTML =
+    link(s.refund.create_tx,"create")+" · "+link(s.refund.refund_tx,"refund");
+  document.getElementById("refund-state").textContent = s.refund.final_state;
+  document.getElementById("dp-txs").innerHTML =
+    link(s.dispute_pay_worker.create_tx,"create")+" · "+link(s.dispute_pay_worker.proof_tx,"proof")+" · "+
+    link(s.dispute_pay_worker.dispute_tx,"dispute")+" · "+link(s.dispute_pay_worker.resolve_tx,"resolve");
+  document.getElementById("dp-state").textContent =
+    s.dispute_pay_worker.final_state+", reputation "+s.dispute_pay_worker.worker_reputation;
+  document.getElementById("dr-txs").innerHTML =
+    link(s.dispute_refund_creator.create_tx,"create")+" · "+link(s.dispute_refund_creator.proof_tx,"proof")+" · "+
+    link(s.dispute_refund_creator.dispute_tx,"dispute")+" · "+link(s.dispute_refund_creator.resolve_tx,"resolve");
+  document.getElementById("dr-state").textContent =
+    s.dispute_refund_creator.final_state+", reputation "+s.dispute_refund_creator.worker_reputation;
 }).catch(()=>{});
+
+// Local simulator mirroring contract/src/lib.rs state rules.
+let sim;
+const $=id=>document.getElementById(id);
+async function sha256hex(text){
+  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+function render(){
+  $("sim-state").textContent=sim.state||"—";
+  $("sim-locked").textContent=(sim.state&&!["Paid","Refunded"].includes(sim.state)?sim.amount:0)+" XLM";
+  $("sim-rep").textContent=sim.reputation;
+  $("b-create").disabled=!!sim.state;
+  $("b-proof").disabled=sim.state!=="Open";
+  $("b-approve").disabled=sim.state!=="Submitted";
+  $("b-dispute").disabled=sim.state!=="Submitted";
+  $("b-resolve-pay").disabled=sim.state!=="Disputed";
+  $("b-resolve-refund").disabled=sim.state!=="Disputed";
+  $("b-refund").disabled=sim.state!=="Open";
+}
+function log(line){$("log").textContent+= "\n"+line;}
+function reset(){
+  sim={state:null,amount:0,reputation:sim?sim.reputation:0};
+  $("log").textContent="Ready. Create a task to lock funds in escrow.";
+  render();
+}
+$("b-create").onclick=async()=>{
+  sim.amount=Math.max(1,Number($("amt").value)||10); sim.state="Open";
+  log(`create_task: locked ${sim.amount} XLM, brief_hash=${(await sha256hex($("brief").value)).slice(0,16)}… state=Open`);
+  render();
+};
+$("b-proof").onclick=async()=>{
+  sim.state="Submitted";
+  log(`submit_proof: proof_hash=${(await sha256hex("proof: commit + artifact")).slice(0,16)}… state=Submitted`);
+  render();
+};
+$("b-approve").onclick=()=>{
+  sim.state="Paid"; sim.reputation+=1;
+  log(`approve: ${sim.amount} XLM released to worker, reputation +1 → ${sim.reputation}. state=Paid`);
+  render();
+};
+$("b-dispute").onclick=()=>{sim.state="Disputed";log("dispute: funds frozen, arbiter decides. state=Disputed");render();};
+$("b-resolve-pay").onclick=()=>{
+  sim.state="Paid"; sim.reputation+=1;
+  log(`resolve(pay_worker=true): ${sim.amount} XLM to worker, reputation +1 → ${sim.reputation}. state=Paid`);
+  render();
+};
+$("b-resolve-refund").onclick=()=>{
+  sim.state="Refunded";
+  log(`resolve(pay_worker=false): ${sim.amount} XLM back to creator, reputation unchanged. state=Refunded`);
+  render();
+};
+$("b-refund").onclick=()=>{
+  sim.state="Refunded";
+  log(`refund: deadline passed without proof, ${sim.amount} XLM back to creator. state=Refunded`);
+  render();
+};
+$("b-reset").onclick=reset;
+reset();
 </script></body></html>

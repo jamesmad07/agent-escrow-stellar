@@ -7,3 +7,6 @@
 - Deploy testnet 26 Des: contract CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7, init dengan native SAC. Admin testnet GDVXV5Z5BIONAGGOHEPUL2KVNFIVN7A2HREVAOMCNUF4IB4BRRNRN6MK (secret di ~/.config/stellar-escrow-admin.json mode 600, jangan cetak).
 - Demo e2e sukses: create/proof/approve tx tercatat di README, 10 XLM testnet cair ke pekerja.
 - Berikutnya: UI lengkap, skenario refund/dispute di testnet, repo publik (butuh GitHub Tuan Muda), akun DoraHacks (verifikasi beliau), submit sebelum 30 Des 03:00 WIB.
+- 26 Des 2026 14:52 WIB: Tuan Muda menyetujui lanjut proses repo. Skenario testnet lengkap terverifikasi: refund (create f7d28cf5, refund a4962165, state Refunded), dispute bayar pekerja (resolve c0b8b7db, Paid, reputasi 1), dispute refund kreator (resolve 347e4076, Refunded, reputasi 0). Bukti di app/scenarios.json.
+- UI statis lengkap proof-first + simulator lokal (create/proof/approve/refund/dispute/resolve/reputasi), screenshot docs/ui.png. README final Inggris proof-first. Cargo test 5/5 ulang lulus.
+- Sisa blocker: akun DoraHacks + verifikasi email Tuan Muda, join+submit sebelum 30 Des 03:00 WIB, KYC ID/selfie+W-8BEN bila menang, login GitHub Tuan Muda untuk push repo publik.
