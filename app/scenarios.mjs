@@ -69,7 +69,7 @@ async function createTask(creator, worker, arbiter, amountXlm, brief, deadline) 
   return { ...created, taskId: created.returnValue };
 }
 
-// --- Skenario 1: refund setelah deadline tanpa bukti ---
+// --- Scenario 1: refund after deadline without proof ---
 {
   const [creator, worker, arbiter] = await Promise.all([funded(), funded(), funded()]);
   const deadline = Math.floor(Date.now() / 1000) + 25;
@@ -88,7 +88,7 @@ async function createTask(creator, worker, arbiter, amountXlm, brief, deadline) 
   console.log("refund final state:", out.scenarios.refund.final_state);
 }
 
-// --- Skenario 2: dispute, arbiter membayar pekerja ---
+// --- Scenario 2: dispute, arbiter pays the worker ---
 {
   const [creator, worker, arbiter] = await Promise.all([funded(), funded(), funded()]);
   const deadline = Math.floor(Date.now() / 1000) + 3600;
@@ -110,10 +110,10 @@ async function createTask(creator, worker, arbiter, amountXlm, brief, deadline) 
     final_state: String(task.state), worker_reputation: Number(reputation),
   };
   console.log("dispute-pay final state:", out.scenarios.dispute_pay_worker.final_state,
-    "reputasi pekerja:", out.scenarios.dispute_pay_worker.worker_reputation);
+    "worker reputation:", out.scenarios.dispute_pay_worker.worker_reputation);
 }
 
-// --- Skenario 3: dispute, arbiter refund ke pemberi kerja ---
+// --- Scenario 3: dispute, arbiter refunds the creator ---
 {
   const [creator, worker, arbiter] = await Promise.all([funded(), funded(), funded()]);
   const deadline = Math.floor(Date.now() / 1000) + 3600;
@@ -135,7 +135,7 @@ async function createTask(creator, worker, arbiter, amountXlm, brief, deadline) 
     final_state: String(task.state), worker_reputation: Number(reputation),
   };
   console.log("dispute-refund final state:", out.scenarios.dispute_refund_creator.final_state,
-    "reputasi pekerja:", out.scenarios.dispute_refund_creator.worker_reputation);
+    "worker reputation:", out.scenarios.dispute_refund_creator.worker_reputation);
 }
 
 writeFileSync(new URL("./scenarios.json", import.meta.url),

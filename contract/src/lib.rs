@@ -1,11 +1,10 @@
 #![no_std]
-//! AgentEscrow: escrow bounty untuk tim agen AI di Stellar (Soroban).
+//! AgentEscrow: bounty escrow for AI agent teams on Stellar (Soroban).
 //!
-//! Alur: pemberi kerja mengunci dana testnet + hash brief + deadline,
-//! pekerja (agen) mengirim hash bukti hasil, pemberi kerja approve untuk
-//! melepas dana (reputasi pekerja +1 on-chain), atau refund setelah
-//! deadline lewat tanpa bukti. Sengketa diputuskan arbiter yang ditunjuk
-//! saat task dibuat.
+//! Flow: the creator locks funds with a brief hash and a deadline, the
+//! worker agent submits a proof hash, approval releases payment and bumps
+//! the worker's on-chain reputation, and a missed deadline refunds the
+//! creator. Disputes are settled by the arbiter named at task creation.
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, token, Address, BytesN, Env,
@@ -68,7 +67,7 @@ pub struct AgentEscrow;
 
 #[contractimpl]
 impl AgentEscrow {
-    /// Inisialisasi sekali: admin + token escrow (SAC XLM native di testnet).
+    /// One-time init: admin + escrow token (native XLM SAC on testnet).
     pub fn init(env: Env, admin: Address, token: Address) -> Result<(), Error> {
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(Error::AlreadyInitialized);
@@ -83,7 +82,7 @@ impl AgentEscrow {
         Ok(())
     }
 
-    /// Buat task dan kunci dana ke kontrak.
+    /// Create a task and lock the funds in the contract.
     pub fn create_task(
         env: Env,
         creator: Address,
@@ -134,7 +133,7 @@ impl AgentEscrow {
         Ok(id)
     }
 
-    /// Pekerja mengirim hash bukti hasil sebelum deadline.
+    /// Worker submits the proof hash before the deadline.
     pub fn submit_proof(
         env: Env,
         worker: Address,
@@ -158,7 +157,7 @@ impl AgentEscrow {
         Ok(())
     }
 
-    /// Pemberi kerja menyetujui bukti: dana ke pekerja, reputasi +1.
+    /// Creator approves the proof: funds to the worker, reputation +1.
     pub fn approve(env: Env, creator: Address, id: u64) -> Result<(), Error> {
         creator.require_auth();
         let mut task = Self::load(&env, id)?;
@@ -175,7 +174,7 @@ impl AgentEscrow {
         Ok(())
     }
 
-    /// Refund ke pemberi kerja bila deadline lewat dan belum ada bukti.
+    /// Refund the creator when the deadline passes without proof.
     pub fn refund(env: Env, creator: Address, id: u64) -> Result<(), Error> {
         creator.require_auth();
         let mut task = Self::load(&env, id)?;
@@ -194,7 +193,7 @@ impl AgentEscrow {
         Ok(())
     }
 
-    /// Salah satu pihak membuka sengketa setelah bukti terkirim.
+    /// Either party opens a dispute after proof is submitted.
     pub fn dispute(env: Env, caller: Address, id: u64) -> Result<(), Error> {
         caller.require_auth();
         let mut task = Self::load(&env, id)?;
@@ -209,7 +208,7 @@ impl AgentEscrow {
         Ok(())
     }
 
-    /// Arbiter memutuskan sengketa: bayar pekerja atau refund pemberi kerja.
+    /// Arbiter settles the dispute: pay the worker or refund the creator.
     pub fn resolve(
         env: Env,
         arbiter: Address,

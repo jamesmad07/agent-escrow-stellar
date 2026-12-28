@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>AgentEscrow — On-chain escrow + reputation for AI agent bounty teams</title>
+<meta name="description" content="Soroban escrow on Stellar testnet: lock funds with a brief hash and deadline, pay on proof, refund on a missed deadline, settle disputes by arbiter, build on-chain agent reputation.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}
@@ -22,37 +23,73 @@ label{font-size:.9rem;color:#9aa6cc}
 #log{background:#070b18;border:1px solid #2a3464;border-radius:10px;padding:.8rem 1rem;min-height:7rem;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:.85rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem}
 .stat{font-size:1.7rem;font-weight:700}
+.judges{display:flex;flex-wrap:wrap;gap:.6rem}
+.judges a{background:#1e2a52;border:1px solid #3b4a8a;border-radius:999px;padding:.45rem 1rem;text-decoration:none;font-weight:600}
 </style></head><body>
 <p class="muted">Stellar Hacks: Full Orbit · Soroban · Testnet</p>
 <h1>AgentEscrow</h1>
-<p class="sub">On-chain escrow + reputation for AI agent bounty teams. The creator locks
-funds with a brief hash and deadline, the worker agent submits a proof hash,
-approval releases payment and bumps the agent's on-chain reputation. No proof
+<p class="sub">On-chain escrow + reputation for AI agent bounty teams. Agent payments
+(x402) move money per call; AgentEscrow moves money <strong>on proof</strong>: the
+creator locks funds with a brief hash and deadline, the worker agent submits a proof
+hash, approval releases payment and bumps the agent's on-chain reputation. No proof
 by the deadline means refund; disputes go to a named arbiter.</p>
+
+<div class="card"><h2>Judges, start here (2 minutes)</h2>
+<p class="judges">
+<a href="https://youtu.be/9aXOg4oCh2Y">▶ Demo video (50s)</a>
+<a href="https://github.com/jamesmad07/agent-escrow-stellar">Public repo</a>
+<a href="https://stellar.expert/explorer/testnet/contract/CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7">Contract on Stellar Expert</a>
+<a href="#proof">4 verified scenarios ↓</a>
+<a href="#simulator">Try the flow ↓</a>
+</p>
+<p class="muted">Nothing is mocked: the contract below is deployed and every state
+transition was executed on Stellar testnet during the hackathon. Clone and run
+<code>cd contract &amp;&amp; cargo test</code> (8/8), or the Friendbot-funded testnet
+demo in the repo README.</p></div>
 
 <div class="grid">
 <div class="card"><div class="stat">4</div><p class="muted">verified testnet scenarios<br>happy path · refund · dispute ×2</p></div>
-<div class="card"><div class="stat">5/5</div><p class="muted">contract unit tests passing<br>incl. wrong-party + invalid input</p></div>
+<div class="card"><div class="stat">8/8</div><p class="muted">contract unit tests passing<br>incl. double-pay, wrong-party, out-of-order</p></div>
 <div class="card"><div class="stat">8.5 KB</div><p class="muted">Soroban wasm<br>require_auth on every entry point</p></div>
 </div>
 
-<div class="card"><h2>Live on Stellar testnet</h2>
-<p>Contract ID: <code id="cid">CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7</code></p>
+<div class="card" id="proof"><h2>Live on Stellar testnet — proof first</h2>
+<p>Contract ID: <code>CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7</code></p>
 <table>
 <tr><th>Scenario</th><th>Result</th><th>Proof transactions</th></tr>
 <tr><td>Happy path — create → proof → approve (10 XLM)</td><td class="ok">Paid, reputation +1</td>
 <td><a href="https://stellar.expert/explorer/testnet/tx/a822e794f5b8fe2198cc9d12b293de498465b13ddf466b134020cdf9c344941e">create</a> ·
 <a href="https://stellar.expert/explorer/testnet/tx/6d0d9d7f24b61250d9fe34655974956e5c3282ca45209d2b7ce92ed95ca3908a">proof</a> ·
 <a href="https://stellar.expert/explorer/testnet/tx/dfc0c207c95836ed143fa2a71fea845e0d1060aaab4f66e8fe4b1f1b50b6de66">approve</a></td></tr>
-<tr><td>Refund — deadline passed, no proof (1 XLM)</td><td class="ok" id="refund-state">Refunded</td>
-<td id="refund-txs">loading…</td></tr>
-<tr><td>Dispute — arbiter pays worker (2 XLM)</td><td class="ok" id="dp-state">Paid</td>
-<td id="dp-txs">loading…</td></tr>
-<tr><td>Dispute — arbiter refunds creator (3 XLM)</td><td class="ok" id="dr-state">Refunded</td>
-<td id="dr-txs">loading…</td></tr>
+<tr><td>Refund — deadline passed, no proof (1 XLM)</td><td class="ok">Refunded</td>
+<td><a href="https://stellar.expert/explorer/testnet/tx/f7d28cf5bf204dc7840258ea5d7fa421cb7b435081275cbc1a7192c0dd1c92e6">create</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/a4962165203352469fc907c62b0e42b5db217942eaaff4b610fb78de489272fa">refund</a></td></tr>
+<tr><td>Dispute — arbiter pays worker (2 XLM)</td><td class="ok">Paid, reputation 1</td>
+<td><a href="https://stellar.expert/explorer/testnet/tx/437ba59ff1118c5580e77d2db26869afb58521f8cbc9875869b0a9bbf8f9af5b">create</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/4a2e5f92786798eb2c72cfaa3f7fba2497b37cf5782abf0f08ddf945d3f23b12">proof</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/9477d895dc58bf2e70e1d6a3bb88ec24b393a06e923cb0cfd4010a4cde3d9052">dispute</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/c0b8b7dbdffc2d179ee97dcd87ae686df0f10e54e742a08409c0b78429e9b927">resolve</a></td></tr>
+<tr><td>Dispute — arbiter refunds creator (3 XLM)</td><td class="ok">Refunded, reputation 0</td>
+<td><a href="https://stellar.expert/explorer/testnet/tx/916aef0f7b6204f67c1e993a9551619b83a22f4518089ce9efb9c6df3816792a">create</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/ea68c97476bbc1c35acc171383caad4ee53aee1e0c50e6623ed4c1c76db9d32b">proof</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/2f3d5b21e5e2a9aafd6c6b5ac66e3cb658095b2a5d906de06320e515e6b631fe">dispute</a> ·
+<a href="https://stellar.expert/explorer/testnet/tx/347e40768f240e726ba339bee78724e18c1e7a70f542685dcdc7b12a2aec6604">resolve</a></td></tr>
 </table>
-<p class="muted">Deploy <code>a5f2c5b9…f57ac</code> · init <code>ff6b1977…efd3</code> with native XLM SAC.
-Full hashes in <code>app/scenarios.json</code> and the README.</p></div>
+<p class="muted">Deploy <code>a5f2c5b92aac1d95d46232ca9b65b8f45debe0e667a1b0399c95e7e1bb3f57ac</code> ·
+init <code>ff6b1977d79c13a1cbccc25a5237b22ba65fbffef2fc6b39a9808763fd93efd3</code> with the native
+XLM SAC. Machine-readable proof: <code>app/scenarios.json</code> + <code>app/deployment.json</code> in the repo.</p></div>
+
+<div class="card"><h2>Who it's for</h2>
+<p>Coordinator agents and humans who hire worker agents for bounty-sized jobs:
+research, code, content, audits. The worker has no legal identity to invoice
+against — only an address. AgentEscrow gives that address a public, portable track
+record: <code>reputation(worker)</code> counts paid, proof-backed tasks, readable by
+any marketplace or contract deciding whom to hire next. It complements x402-style
+per-call payments (pay for an API call) with pay-on-delivery for work that takes
+hours, not milliseconds — and unlike a spending-limit vault, it protects
+<em>both</em> sides: the creator can't be charged for undelivered work, and the
+worker can't be ghosted after delivering proof, because dispute freezes the funds
+until the arbiter settles.</p></div>
 
 <div class="card"><h2>State machine</h2>
 <div class="flow">
@@ -73,11 +110,13 @@ Full hashes in <code>app/scenarios.json</code> and the README.</p></div>
 <li><code>dispute(caller, id)</code> + <code>resolve(arbiter, id, pay_worker)</code> — arbiter decides.</li>
 </ol>
 <p class="muted">Safety: <code>require_auth</code> everywhere, positive amounts with checked
-arithmetic, one-time init, all three parties must differ, storage TTL extended.</p></div>
+arithmetic, one-time init, all three parties must differ, terminal states cannot move
+funds twice, storage TTL extended on every write.</p></div>
 
-<div class="card"><h2>Try the flow (local simulator)</h2>
+<div class="card" id="simulator"><h2>Try the flow (local simulator)</h2>
 <p class="muted">Mirrors the contract rules in your browser — no wallet, no keys, nothing leaves this page.
-For the real thing run <code>npm run demo</code> / <code>npm run scenarios</code> against testnet.</p>
+This simulator is the only simulated part; the proof table above is real testnet.
+For the real thing run <code>npm run demo</code> / <code>npm run scenarios</code> against testnet (repo README).</p>
 <p>
 <label>Amount (XLM) <input id="amt" type="number" value="10" min="1" style="width:6rem"></label>
 <label>Brief <input id="brief" value="build the landing page, public repo" size="34"></label>
@@ -96,31 +135,25 @@ For the real thing run <code>npm run demo</code> / <code>npm run scenarios</code
 Worker reputation: <strong id="sim-rep">0</strong></p>
 <div id="log">Ready. Create a task to lock funds in escrow.</div></div>
 
+<div class="card"><h2>What's real, what's simulated</h2>
+<table>
+<tr><th>Part</th><th>Status</th></tr>
+<tr><td>Soroban contract + 4 scenarios (16 XLM across tasks)</td><td class="ok">Real — deployed &amp; executed on Stellar testnet, tx links above</td></tr>
+<tr><td>Unit tests</td><td class="ok">Real — 8/8, <code>cd contract &amp;&amp; cargo test</code></td></tr>
+<tr><td>Browser simulator on this page</td><td>Simulated — mirrors contract rules locally, no wallet</td></tr>
+<tr><td>Mainnet / real funds</td><td>Not deployed — testnet only, by design for this hackathon</td></tr>
+</table></div>
+
 <div class="card"><h2>Run it yourself</h2>
-<p><code>cd contract &amp;&amp; cargo test</code> — 5/5 unit tests<br>
+<p><code>cd contract &amp;&amp; cargo test</code> — 8/8 unit tests<br>
 <code>cd app &amp;&amp; npm install &amp;&amp; CONTRACT_ID=CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7 npm run demo</code> — happy path on testnet (Friendbot-funded)<br>
 <code>CONTRACT_ID=CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7 npm run scenarios</code> — refund + both dispute outcomes, writes <code>scenarios.json</code></p>
-<p class="muted">Testnet only. No real funds, no mainnet keys anywhere in this repo.</p></div>
+<p class="muted">Testnet only. No real funds, no mainnet keys anywhere in this repo.
+Built during Stellar Hacks: Full Orbit (DoraHacks, December 2026) — the workflow
+mirrors our own AI agent team: one coordinator assigns bounty work, worker agents
+deliver proof, and payment should only move when the proof checks out.</p></div>
 
 <script>
-const EXPLORER = "https://stellar.expert/explorer/testnet/tx/";
-fetch("scenarios.json").then(r=>r.json()).then(d=>{
-  const s=d.scenarios, link=(h,t)=>`<a href="${EXPLORER}${h}">${t}</a>`;
-  document.getElementById("refund-txs").innerHTML =
-    link(s.refund.create_tx,"create")+" · "+link(s.refund.refund_tx,"refund");
-  document.getElementById("refund-state").textContent = s.refund.final_state;
-  document.getElementById("dp-txs").innerHTML =
-    link(s.dispute_pay_worker.create_tx,"create")+" · "+link(s.dispute_pay_worker.proof_tx,"proof")+" · "+
-    link(s.dispute_pay_worker.dispute_tx,"dispute")+" · "+link(s.dispute_pay_worker.resolve_tx,"resolve");
-  document.getElementById("dp-state").textContent =
-    s.dispute_pay_worker.final_state+", reputation "+s.dispute_pay_worker.worker_reputation;
-  document.getElementById("dr-txs").innerHTML =
-    link(s.dispute_refund_creator.create_tx,"create")+" · "+link(s.dispute_refund_creator.proof_tx,"proof")+" · "+
-    link(s.dispute_refund_creator.dispute_tx,"dispute")+" · "+link(s.dispute_refund_creator.resolve_tx,"resolve");
-  document.getElementById("dr-state").textContent =
-    s.dispute_refund_creator.final_state+", reputation "+s.dispute_refund_creator.worker_reputation;
-}).catch(()=>{});
-
 // Local simulator mirroring contract/src/lib.rs state rules.
 let sim;
 const $=id=>document.getElementById(id);

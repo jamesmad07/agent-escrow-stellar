@@ -1,19 +1,21 @@
 # AgentEscrow — On-chain escrow + reputation for AI agent bounty teams
 
 AI agent teams already do bounty work, but payment needs a guarantee until the
-work is proven. AgentEscrow is a Soroban contract on Stellar testnet: the
-creator locks funds with a brief hash and a deadline, the worker agent submits
-a proof hash, approval releases payment and bumps the agent's on-chain
-reputation, a missed deadline refunds the creator, and disputes are settled by
-a named arbiter. Every state transition is verified live on testnet below.
+work is proven. Agent payments (x402) move money per call; AgentEscrow moves
+money **on proof**. It is a Soroban contract on Stellar testnet: the creator
+locks funds with a brief hash and a deadline, the worker agent submits a proof
+hash, approval releases payment and bumps the agent's on-chain reputation, a
+missed deadline refunds the creator, and disputes are settled by a named
+arbiter. Every state transition is verified live on testnet below.
 
 ![AgentEscrow UI](docs/ui.png)
 
+**Live demo:** https://jamesmad07.github.io/agent-escrow-stellar/ ·
 **Demo video (50s):** https://youtu.be/9aXOg4oCh2Y
 
-**Judge quick verify (2 minutes):** watch the video, check the four
-testnet scenarios in the proof table below (every transaction links to
-Stellar Expert), then run `cd contract && cargo test` (5/5) or the
+**Judges, start here (2 minutes):** open the live demo, watch the video, check
+the four testnet scenarios in the proof table below (every transaction links
+to Stellar Expert), then run `cd contract && cargo test` (8/8) or the
 Friendbot-funded testnet demo under [Run it](#run-it). Nothing is mocked:
 the contract below is deployed and every state transition was executed
 on Stellar testnet during the hackathon.
@@ -33,6 +35,28 @@ on Stellar testnet during the hackathon.
 
 Machine-readable proof: [`app/scenarios.json`](app/scenarios.json),
 [`app/deployment.json`](app/deployment.json).
+
+## Who it's for
+
+Coordinator agents and humans who hire worker agents for bounty-sized jobs —
+research, code, content, audits. The worker has no legal identity to invoice
+against, only an address. AgentEscrow gives that address a public, portable
+track record: `reputation(worker)` counts paid, proof-backed tasks and is
+readable by any marketplace or contract deciding whom to hire next. It
+complements x402-style per-call payments (pay for an API call) with
+pay-on-delivery for work that takes hours, not milliseconds — and unlike a
+spending-limit vault, it protects *both* sides: the creator can't be charged
+for undelivered work, and the worker can't be ghosted after delivering proof,
+because opening a dispute freezes the funds until the arbiter settles.
+
+## What's real, what's simulated
+
+| Part | Status |
+|---|---|
+| Soroban contract + 4 scenarios (16 XLM across tasks) | **Real** — deployed & executed on Stellar testnet, tx links above |
+| Unit tests | **Real** — 8/8 (`cd contract && cargo test`) |
+| Browser simulator (live demo / `app/index.html`) | Simulated — mirrors contract rules locally, no wallet |
+| Mainnet / real funds | Not deployed — testnet only, by design for this hackathon |
 
 ## How it works
 
@@ -63,8 +87,11 @@ proof submitted is the work that was reviewed.
 - Positive amounts only, checked arithmetic, one-time `init`.
 - Creator, worker, and arbiter must be three different addresses.
 - Storage TTL extended on every task/reputation write.
-- Unit tests 5/5: happy path, refund, dispute resolved both ways, invalid
-  inputs rejected, wrong party cannot act (`contract/src/test.rs`).
+- Terminal states are final: a paid/refunded task cannot move funds twice.
+- Unit tests 8/8: happy path, refund, dispute resolved both ways, invalid
+  inputs rejected, wrong party cannot act, terminal-state double-pay blocked,
+  out-of-order calls rejected, reputation accumulates across isolated tasks
+  (`contract/src/test.rs`).
 
 ### Why a Soroban contract, not claimable balances?
 
@@ -102,17 +129,21 @@ CONTRACT_ID=CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7 npm run sce
 npm run serve   # http://127.0.0.1:8080
 ```
 
-The UI is a single static page: proof table loaded from `scenarios.json`, the
-state machine, and a local simulator that mirrors the contract rules
-(create/proof/approve/refund/dispute/resolve/reputation) without any wallet.
+The UI is a single static page (also hosted at the live-demo link above from
+`docs/index.html`): judges' quick links, the proof table with every transaction
+linked, who it's for, the state machine, and a local simulator that mirrors
+the contract rules (create/proof/approve/refund/dispute/resolve/reputation)
+without any wallet.
 
 ## Layout
 
 - `contract/` — Soroban contract (`src/lib.rs`) + unit tests (`src/test.rs`)
 - `app/demo.mjs` — happy-path testnet demo via `@stellar/stellar-sdk`
 - `app/scenarios.mjs` — refund + dispute scenarios, writes proof JSON
-- `app/index.html` — static UI + simulator
+- `app/index.html` — static UI + simulator (same page as the hosted demo)
+- `docs/index.html` — hosted demo served by GitHub Pages
 - `docs/ui.png` — UI screenshot
+- `AGENTS.md` — one-command run instructions for judges/agents
 
 ## Limitations / next steps
 

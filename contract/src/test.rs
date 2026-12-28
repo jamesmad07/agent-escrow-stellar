@@ -69,10 +69,10 @@ fn refund_after_deadline_without_proof() {
         &hash(&s.env, 1),
         &2_000,
     );
-    // Terlalu dini: refund ditolak.
+    // Too early: refund is rejected.
     assert!(s.client.try_refund(&s.creator, &id).is_err());
     s.env.ledger().set_timestamp(2_001);
-    // Bukti terlambat ditolak.
+    // Late proof is rejected.
     assert!(s
         .client
         .try_submit_proof(&s.worker, &id, &hash(&s.env, 2))
@@ -95,7 +95,7 @@ fn dispute_resolved_by_arbiter_both_ways() {
     );
     s.client.submit_proof(&s.worker, &id, &hash(&s.env, 2));
     s.client.dispute(&s.creator, &id);
-    // Approve tidak bisa saat sengketa.
+    // Approve is frozen while disputed.
     assert!(s.client.try_approve(&s.creator, &id).is_err());
     s.client.resolve(&s.arbiter, &id, &true);
     assert_eq!(s.token_client.balance(&s.worker), 700);
@@ -119,7 +119,7 @@ fn dispute_resolved_by_arbiter_both_ways() {
 #[test]
 fn invalid_inputs_rejected() {
     let s = setup();
-    // Jumlah nol / negatif.
+    // Zero / negative amount.
     assert!(s
         .client
         .try_create_task(&s.creator, &s.worker, &s.arbiter, &0, &hash(&s.env, 1), &2_000)
@@ -128,19 +128,19 @@ fn invalid_inputs_rejected() {
         .client
         .try_create_task(&s.creator, &s.worker, &s.arbiter, &-5, &hash(&s.env, 1), &2_000)
         .is_err());
-    // Deadline lewat.
+    // Deadline already passed.
     assert!(s
         .client
         .try_create_task(&s.creator, &s.worker, &s.arbiter, &10, &hash(&s.env, 1), &999)
         .is_err());
-    // Pihak sama.
+    // Same party twice.
     assert!(s
         .client
         .try_create_task(&s.creator, &s.creator, &s.arbiter, &10, &hash(&s.env, 1), &2_000)
         .is_err());
-    // Task tidak ada.
+    // Unknown task.
     assert!(s.client.try_get_task(&99).is_err());
-    // Init kedua ditolak.
+    // Second init is rejected.
     let admin2 = Address::generate(&s.env);
     assert!(s.client.try_init(&admin2, &s.token_client.address).is_err());
 }
@@ -166,4 +166,86 @@ fn wrong_party_cannot_act() {
     assert!(s.client.try_dispute(&stranger, &id).is_err());
     s.client.dispute(&s.creator, &id);
     assert!(s.client.try_resolve(&s.creator, &id, &true).is_err());
+}
+
+#[test]
+fn terminal_states_cannot_move_funds_twice() {
+    let s = setup();
+    let id = s.client.create_task(
+        &s.creator,
+        &s.worker,
+        &s.arbiter,
+        &400,
+        &hash(&s.env, 1),
+        &2_000,
+    );
+    s.client.submit_proof(&s.worker, &id, &hash(&s.env, 2));
+    s.client.approve(&s.creator, &id);
+    // Paid is terminal: no second payout, refund, dispute, or proof.
+    assert!(s.client.try_approve(&s.creator, &id).is_err());
+    assert!(s.client.try_refund(&s.creator, &id).is_err());
+    assert!(s.client.try_dispute(&s.creator, &id).is_err());
+    assert!(s
+        .client
+        .try_submit_proof(&s.worker, &id, &hash(&s.env, 3))
+        .is_err());
+    assert_eq!(s.token_client.balance(&s.worker), 400);
+    assert_eq!(s.client.reputation(&s.worker), 1);
+}
+
+#[test]
+fn state_machine_rejects_out_of_order_calls() {
+    let s = setup();
+    let id = s.client.create_task(
+        &s.creator,
+        &s.worker,
+        &s.arbiter,
+        &250,
+        &hash(&s.env, 1),
+        &2_000,
+    );
+    // No approve/dispute/resolve before proof exists.
+    assert!(s.client.try_approve(&s.creator, &id).is_err());
+    assert!(s.client.try_dispute(&s.worker, &id).is_err());
+    assert!(s.client.try_resolve(&s.arbiter, &id, &true).is_err());
+    s.client.submit_proof(&s.worker, &id, &hash(&s.env, 2));
+    // Proof is committed: no second proof, no refund escape for the creator.
+    assert!(s
+        .client
+        .try_submit_proof(&s.worker, &id, &hash(&s.env, 3))
+        .is_err());
+    s.env.ledger().set_timestamp(2_001);
+    assert!(s.client.try_refund(&s.creator, &id).is_err());
+    // The worker is never stuck: dispute still settles after the deadline.
+    s.client.dispute(&s.worker, &id);
+    s.client.resolve(&s.arbiter, &id, &true);
+    assert_eq!(s.token_client.balance(&s.worker), 250);
+}
+
+#[test]
+fn reputation_accumulates_and_tasks_are_isolated() {
+    let s = setup();
+    assert_eq!(s.client.task_count(), 0);
+    assert_eq!(s.client.reputation(&s.worker), 0);
+    for (i, amount) in [(1u8, 100i128), (2, 200), (3, 300)] {
+        let id = s.client.create_task(
+            &s.creator,
+            &s.worker,
+            &s.arbiter,
+            &amount,
+            &hash(&s.env, i),
+            &2_000,
+        );
+        // Brief hash is stored verbatim; proof starts empty.
+        let task = s.client.get_task(&id);
+        assert_eq!(task.brief_hash, hash(&s.env, i));
+        assert!(task.proof_hash.is_none());
+        s.client.submit_proof(&s.worker, &id, &hash(&s.env, i + 10));
+        assert_eq!(s.client.get_task(&id).proof_hash, Some(hash(&s.env, i + 10)));
+        s.client.approve(&s.creator, &id);
+    }
+    assert_eq!(s.client.task_count(), 3);
+    assert_eq!(s.client.reputation(&s.worker), 3);
+    assert_eq!(s.token_client.balance(&s.worker), 600);
+    assert_eq!(s.token_client.balance(&s.creator), 9_400);
 }

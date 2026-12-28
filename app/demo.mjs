@@ -63,4 +63,4 @@ await invoke(worker, "submit_proof", [
   addr(worker), taskId, xdr.ScVal.scvBytes(sha("proof: commit abc123 + artefak")),
 ]);
 await invoke(creator, "approve", [addr(creator), taskId]);
-console.log("Selesai: dana 10 XLM testnet ke pekerja, reputasi +1 on-chain.");
+console.log("Done: 10 testnet XLM paid to the worker, reputation +1 on-chain.");
