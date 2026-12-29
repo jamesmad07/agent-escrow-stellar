@@ -382,7 +382,7 @@ function parseLedgerEntry(b64){
   var bin=atob(b64),bytes=new Uint8Array(bin.length);
   for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
   var r=new Reader(bytes);
-  r.u32(); // lastModifiedLedgerSeq
+  // getLedgerEntries returns LedgerEntryData XDR (no lastModifiedLedgerSeq).
   if(r.u32()!==6)throw new Error("not a contract-data entry");
   r.u32(); // extension point
   parseAddress(r); // contract
