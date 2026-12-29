@@ -40,6 +40,7 @@ by the deadline means refund; disputes go to a named arbiter.</p>
 <a href="https://github.com/jamesmad07/agent-escrow-stellar">Public repo</a>
 <a href="https://stellar.expert/explorer/testnet/contract/CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7">Contract on Stellar Expert</a>
 <a href="#proof">4 verified scenarios ↓</a>
+<a href="#live">Live contract state ↓</a>
 <a href="#simulator">Try the flow ↓</a>
 </p>
 <p class="muted">Nothing is mocked: the contract below is deployed and every state
@@ -79,6 +80,16 @@ demo in the repo README.</p></div>
 init <code>ff6b1977d79c13a1cbccc25a5237b22ba65fbffef2fc6b39a9808763fd93efd3</code> with the native
 XLM SAC. Machine-readable proof: <code>app/scenarios.json</code> + <code>app/deployment.json</code> in the repo.</p></div>
 
+<div class="card" id="live"><h2>Live contract state — read from Stellar testnet just now</h2>
+<p class="muted">Your browser reads the contract's storage directly from the public
+Soroban RPC (<code>soroban-testnet.stellar.org</code>, <code>getLedgerEntries</code>) —
+read-only, no wallet, no keys, nothing is sent. This is the same state
+<code>task_count()</code>, <code>get_task(id)</code> and <code>reputation(worker)</code>
+return on-chain. <button id="live-refresh" class="ghost" type="button">↻ Re-read</button></p>
+<div id="live-body"><p class="muted">Reading contract storage from Stellar testnet…</p></div>
+<noscript><p class="muted">Enable JavaScript to read live contract state, or use the
+Stellar Expert link above.</p></noscript></div>
+
 <div class="card"><h2>Who it's for</h2>
 <p>Coordinator agents and humans who hire worker agents for bounty-sized jobs:
 research, code, content, audits. The worker has no legal identity to invoice
@@ -115,7 +126,8 @@ funds twice, storage TTL extended on every write.</p></div>
 
 <div class="card" id="simulator"><h2>Try the flow (local simulator)</h2>
 <p class="muted">Mirrors the contract rules in your browser — no wallet, no keys, nothing leaves this page.
-This simulator is the only simulated part; the proof table above is real testnet.
+This simulator is the only simulated part; the proof table and the live
+contract-state panel above are real testnet.
 For the real thing run <code>npm run demo</code> / <code>npm run scenarios</code> against testnet (repo README).</p>
 <p>
 <label>Amount (XLM) <input id="amt" type="number" value="10" min="1" style="width:6rem"></label>
@@ -140,6 +152,7 @@ Worker reputation: <strong id="sim-rep">0</strong></p>
 <tr><th>Part</th><th>Status</th></tr>
 <tr><td>Soroban contract + 4 scenarios (16 XLM across tasks)</td><td class="ok">Real — deployed &amp; executed on Stellar testnet, tx links above</td></tr>
 <tr><td>Unit tests</td><td class="ok">Real — 8/8, <code>cd contract &amp;&amp; cargo test</code></td></tr>
+<tr><td>Live contract state panel on this page</td><td class="ok">Real — reads contract storage from Stellar testnet RPC in your browser, read-only, no wallet</td></tr>
 <tr><td>Browser simulator on this page</td><td>Simulated — mirrors contract rules locally, no wallet</td></tr>
 <tr><td>Mainnet / real funds</td><td>Not deployed — testnet only, by design for this hackathon</td></tr>
 </table></div>
@@ -212,4 +225,304 @@ $("b-refund").onclick=()=>{
 };
 $("b-reset").onclick=reset;
 reset();
+</script>
+<script>
+// Live contract state: read-only Soroban RPC getLedgerEntries from the browser.
+// No wallet, no keys, no library: ledger keys are built and ScVal XDR is
+// decoded with the small codec below. Any failure only affects this panel.
+(function(){
+"use strict";
+var RPC_URL="https://soroban-testnet.stellar.org";
+var CONTRACT_ID="CAJR4WUTIISZXTR45XC26N7VMUWC2WY3ELUC7LZASE4BQSY2H57P2JW7";
+var body=document.getElementById("live-body");
+var refreshBtn=document.getElementById("live-refresh");
+if(!body)return;
+
+// --- strkey (base32 + CRC16-XModem) ---
+var B32="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function b32decode(s){
+  var bits=0,val=0,out=[];
+  for(var i=0;i<s.length;i++){
+    var idx=B32.indexOf(s[i]); if(idx<0)throw new Error("bad base32");
+    val=(val<<5)|idx; bits+=5;
+    if(bits>=8){bits-=8;out.push((val>>bits)&255);}
+  }
+  return new Uint8Array(out);
+}
+function crc16(bytes){
+  var crc=0;
+  for(var i=0;i<bytes.length;i++){
+    crc^=bytes[i]<<8;
+    for(var j=0;j<8;j++)crc=(crc&0x8000)?((crc<<1)^0x1021):(crc<<1);
+    crc&=0xffff;
+  }
+  return crc;
+}
+function strkeyEncode(version,raw){
+  var payload=new Uint8Array(1+raw.length);
+  payload[0]=version; payload.set(raw,1);
+  var crc=crc16(payload);
+  var full=new Uint8Array(payload.length+2);
+  full.set(payload); full[payload.length]=crc&255; full[payload.length+1]=(crc>>8)&255;
+  var bits=0,val=0,out="";
+  for(var i=0;i<full.length;i++){
+    val=(val<<8)|full[i]; bits+=8;
+    while(bits>=5){bits-=5;out+=B32[(val>>bits)&31];}
+  }
+  if(bits>0)out+=B32[(val<<(5-bits))&31];
+  return out;
+}
+var CONTRACT_RAW=b32decode(CONTRACT_ID).slice(1,33); // strip version + CRC
+
+// --- minimal XDR writer (only what ledger keys need) ---
+function u32bytes(n){return [ (n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255 ];}
+function u64bytes(v){ // BigInt
+  var out=[]; for(var i=7;i>=0;i--)out.push(Number((v>>BigInt(i*8))&255n)); return out;
+}
+function padded(bytes){
+  var out=Array.from(bytes);
+  while(out.length%4)out.push(0);
+  return out;
+}
+function scSymbol(s){
+  var b=new TextEncoder().encode(s);
+  return u32bytes(15).concat(u32bytes(b.length),padded(b));
+}
+function scU64(v){return u32bytes(5).concat(u64bytes(BigInt(v)));}
+function scVec(items){
+  var out=u32bytes(16).concat(u32bytes(1),u32bytes(items.length));
+  items.forEach(function(it){out=out.concat(it);});
+  return out;
+}
+function scAccountAddress(raw){ // ScVal address -> account -> ed25519
+  return u32bytes(18).concat(u32bytes(0),u32bytes(0),Array.from(raw));
+}
+function ledgerKeyB64(scKeyBytes){
+  // LedgerKey.contractData { contract, key, durability=persistent }
+  var bytes=u32bytes(6).concat(u32bytes(1),Array.from(CONTRACT_RAW),scKeyBytes,u32bytes(1));
+  var bin=""; bytes.forEach(function(b){bin+=String.fromCharCode(b);});
+  return btoa(bin);
+}
+var INSTANCE_KEY=ledgerKeyB64(u32bytes(20)); // scvLedgerKeyContractInstance
+function taskKey(id){return ledgerKeyB64(scVec([scSymbol("Task"),scU64(id)]));}
+function reputationKey(workerRaw){
+  return ledgerKeyB64(scVec([scSymbol("Reputation"),scAccountAddress(workerRaw)]));
+}
+
+// --- minimal XDR reader for ScVal / LedgerEntry ---
+function Reader(bytes){this.b=bytes;this.o=0;}
+Reader.prototype.u32=function(){
+  var v=((this.b[this.o]<<24)|(this.b[this.o+1]<<16)|(this.b[this.o+2]<<8)|this.b[this.o+3])>>>0;
+  this.o+=4; return v;
+};
+Reader.prototype.i32=function(){var v=this.u32();return v>0x7fffffff?v-0x100000000:v;};
+Reader.prototype.u64=function(){
+  var hi=BigInt(this.u32()),lo=BigInt(this.u32()); return (hi<<32n)|lo;
+};
+Reader.prototype.i64=function(){
+  var hi=BigInt(this.i32()),lo=BigInt(this.u32()); return (hi<<32n)|lo;
+};
+Reader.prototype.opaque=function(n){
+  var out=this.b.slice(this.o,this.o+n); this.o+=n;
+  while(this.o%4)this.o++;
+  return out;
+};
+Reader.prototype.fixed=function(n){var out=this.b.slice(this.o,this.o+n);this.o+=n;return out;};
+Reader.prototype.str=function(){
+  var n=this.u32(); return new TextDecoder().decode(this.opaque(n));
+};
+function parseAddress(r){
+  var type=r.u32();
+  if(type===0){r.u32();var raw=r.fixed(32);return{kind:"account",raw:raw,str:strkeyEncode(48,raw)};}
+  if(type===1){var craw=r.fixed(32);return{kind:"contract",raw:craw,str:strkeyEncode(128,craw)};}
+  throw new Error("unsupported address type "+type);
+}
+function parseScVal(r){
+  var disc=r.u32();
+  switch(disc){
+    case 0:return{type:"bool",value:r.u32()!==0};
+    case 1:case 20:return{type:"void",value:null}; // void / ledger-key-contract-instance
+    case 3:return{type:"u32",value:r.u32()};
+    case 4:return{type:"i32",value:r.i32()};
+    case 5:case 7:case 8:return{type:"u64",value:r.u64()};
+    case 6:return{type:"i64",value:r.i64()};
+    case 9:{var hi=r.u64(),lo=r.u64();return{type:"u128",value:(hi<<64n)|lo};}
+    case 10:{var ihi=r.i64(),ilo=r.u64();return{type:"i128",value:(ihi<<64n)|ilo};}
+    case 13:{var n=r.u32();return{type:"bytes",value:r.opaque(n)};}
+    case 14:return{type:"string",value:r.str()};
+    case 15:return{type:"symbol",value:r.str()};
+    case 16:{
+      if(!r.u32())return{type:"vec",value:null};
+      var len=r.u32(),items=[];
+      for(var i=0;i<len;i++)items.push(parseScVal(r));
+      return{type:"vec",value:items};
+    }
+    case 17:{
+      if(!r.u32())return{type:"map",value:null};
+      var mlen=r.u32(),entries=[];
+      for(var j=0;j<mlen;j++)entries.push([parseScVal(r),parseScVal(r)]);
+      return{type:"map",value:entries};
+    }
+    case 18:return{type:"address",value:parseAddress(r)};
+    case 19:{
+      var exec=r.u32();
+      if(exec===0)r.fixed(32); // wasm hash
+      else if(exec!==1)throw new Error("unsupported executable "+exec);
+      var storage=[];
+      if(r.u32()){
+        var slen=r.u32();
+        for(var k=0;k<slen;k++)storage.push([parseScVal(r),parseScVal(r)]);
+      }
+      return{type:"instance",value:storage};
+    }
+    default:throw new Error("unsupported ScVal type "+disc);
+  }
+}
+function parseLedgerEntry(b64){
+  var bin=atob(b64),bytes=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  var r=new Reader(bytes);
+  r.u32(); // lastModifiedLedgerSeq
+  if(r.u32()!==6)throw new Error("not a contract-data entry");
+  r.u32(); // extension point
+  parseAddress(r); // contract
+  var key=parseScVal(r);
+  r.u32(); // durability
+  var val=parseScVal(r);
+  return{key:key,val:val};
+}
+
+// --- RPC + rendering ---
+function rpcGetLedgerEntries(keys){
+  var ctrl=("AbortController" in window)?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){ctrl.abort();},12000):null;
+  return fetch(RPC_URL,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getLedgerEntries",params:{keys:keys}}),
+    signal:ctrl?ctrl.signal:undefined
+  }).then(function(res){
+    if(timer)clearTimeout(timer);
+    if(!res.ok)throw new Error("RPC HTTP "+res.status);
+    return res.json();
+  }).then(function(json){
+    if(json.error)throw new Error("RPC error: "+(json.error.message||JSON.stringify(json.error)));
+    var byKey={};
+    (json.result.entries||[]).forEach(function(e){byKey[e.key]=parseLedgerEntry(e.xdr);});
+    return{byKey:byKey,latestLedger:json.result.latestLedger};
+  });
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g,function(c){
+    return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function shortAddr(a){return a.length>13?a.slice(0,6)+"…"+a.slice(-4):a;}
+function xlm(stroops){
+  var neg=stroops<0n; if(neg)stroops=-stroops;
+  var whole=stroops/10000000n,frac=(stroops%10000000n).toString().padStart(7,"0").replace(/0+$/,"");
+  return (neg?"-":"")+whole.toString()+(frac?"."+frac:"")+" XLM";
+}
+function mapField(mapVal,name){
+  for(var i=0;i<mapVal.length;i++){
+    var k=mapVal[i][0];
+    if(k.type==="symbol"&&k.value===name)return mapVal[i][1];
+  }
+  return null;
+}
+function enumName(v){ // contracttype enum: vec[symbol, ...]
+  if(v&&v.type==="vec"&&v.value&&v.value[0]&&v.value[0].type==="symbol")return v.value[0].value;
+  if(v&&v.type==="symbol")return v.value;
+  return "?";
+}
+function loadLive(){
+  if(refreshBtn)refreshBtn.disabled=true;
+  body.innerHTML='<p class="muted">Reading contract storage from Stellar testnet…</p>';
+  return rpcGetLedgerEntries([INSTANCE_KEY]).then(function(first){
+    var inst=first.byKey[INSTANCE_KEY];
+    if(!inst||inst.val.type!=="instance")throw new Error("contract instance entry not found");
+    var count=null;
+    inst.val.value.forEach(function(pair){
+      if(enumName(pair[0])==="Count")count=pair[1].value;
+    });
+    if(count===null)throw new Error("task count not found in instance storage");
+    var total=Number(count),shown=Math.min(total,20),keys=[];
+    for(var i=0;i<shown;i++)keys.push(taskKey(i));
+    var step=keys.length?rpcGetLedgerEntries(keys):Promise.resolve({byKey:{},latestLedger:first.latestLedger});
+    return step.then(function(second){
+      var tasks=[];
+      for(var id=0;id<shown;id++){
+        var entry=second.byKey[taskKey(id)];
+        if(!entry||entry.val.type!=="map")continue;
+        var m=entry.val.value;
+        var worker=mapField(m,"worker"),creator=mapField(m,"creator");
+        tasks.push({
+          id:id,
+          state:enumName(mapField(m,"state")),
+          amount:mapField(m,"amount").value,
+          worker:worker?worker.value:null,
+          creator:creator?creator.value:null,
+          deadline:mapField(m,"deadline").value,
+          proof:mapField(m,"proof_hash")
+        });
+      }
+      var repKeys=[],seen={};
+      tasks.forEach(function(t){
+        if(t.worker&&t.worker.kind==="account"&&!seen[t.worker.str]){
+          seen[t.worker.str]=true; repKeys.push(reputationKey(t.worker.raw));
+        }
+      });
+      var repStep=repKeys.length?rpcGetLedgerEntries(repKeys)
+        :Promise.resolve({byKey:{},latestLedger:second.latestLedger});
+      return repStep.then(function(third){
+        var reps={};
+        tasks.forEach(function(t){
+          if(t.worker&&t.worker.kind==="account"&&!(t.worker.str in reps)){
+            var e=third.byKey[reputationKey(t.worker.raw)];
+            reps[t.worker.str]=e?e.val.value:0n; // missing entry = reputation 0
+          }
+        });
+        render(total,tasks,reps,third.latestLedger||second.latestLedger||first.latestLedger,shown);
+      });
+    });
+  }).catch(function(err){
+    body.innerHTML='<p>Couldn\'t reach the Soroban RPC just now ('+esc(err.message||err)+
+      '). The proof table above still links every transaction on Stellar Expert, '+
+      'and the simulator below works offline.</p>';
+  }).then(function(){if(refreshBtn)refreshBtn.disabled=false;});
+}
+function render(total,tasks,reps,latestLedger,shown){
+  var paid=0,refunded=0,escrowed=0n;
+  tasks.forEach(function(t){
+    if(t.state==="Paid")paid++;
+    else if(t.state==="Refunded")refunded++;
+    else escrowed+=t.amount;
+  });
+  var html='<p><strong>task_count() = '+total+'</strong> · '+paid+' paid · '+refunded+
+    ' refunded'+(escrowed>0n?' · '+xlm(escrowed)+' currently locked':'')+
+    (latestLedger?' · latest ledger '+latestLedger:'')+
+    ' · read '+new Date().toLocaleTimeString()+' in your browser</p>';
+  if(tasks.length){
+    html+='<table><tr><th>Task</th><th>State</th><th>Amount</th><th>Worker</th>'+
+      '<th>Worker reputation</th><th>Deadline (UTC)</th></tr>';
+    tasks.forEach(function(t){
+      var w=t.worker?t.worker.str:"?";
+      var rep=(t.worker&&t.worker.str in reps)?reps[t.worker.str].toString():"—";
+      var dl=new Date(Number(t.deadline)*1000).toISOString().replace("T"," ").slice(0,16);
+      html+='<tr><td>#'+t.id+'</td><td class="'+(t.state==="Paid"||t.state==="Refunded"?"ok":"")+'">'+
+        esc(t.state)+'</td><td>'+xlm(t.amount)+'</td><td><code title="'+esc(w)+'">'+
+        esc(shortAddr(w))+'</code></td><td>'+esc(rep)+'</td><td>'+esc(dl)+'</td></tr>';
+    });
+    html+='</table>';
+    if(total>shown)html+='<p class="muted">Showing first '+shown+' of '+total+' tasks.</p>';
+  }else{
+    html+='<p class="muted">No tasks on-chain yet.</p>';
+  }
+  html+='<p class="muted">Cross-check: <a href="https://stellar.expert/explorer/testnet/contract/'+
+    CONTRACT_ID+'">contract on Stellar Expert</a>.</p>';
+  body.innerHTML=html;
+}
+if(refreshBtn)refreshBtn.onclick=loadLive;
+loadLive();
+})();
 </script></body></html>

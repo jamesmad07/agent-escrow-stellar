@@ -55,6 +55,7 @@ because opening a dispute freezes the funds until the arbiter settles.
 |---|---|
 | Soroban contract + 4 scenarios (16 XLM across tasks) | **Real** — deployed & executed on Stellar testnet, tx links above |
 | Unit tests | **Real** — 8/8 (`cd contract && cargo test`) |
+| Live contract state panel (live demo / `app/index.html`) | **Real** — reads contract storage from Stellar testnet RPC in the browser (`getLedgerEntries`), read-only, no wallet |
 | Browser simulator (live demo / `app/index.html`) | Simulated — mirrors contract rules locally, no wallet |
 | Mainnet / real funds | Not deployed — testnet only, by design for this hackathon |
 
@@ -131,7 +132,9 @@ npm run serve   # http://127.0.0.1:8080
 
 The UI is a single static page (also hosted at the live-demo link above from
 `docs/index.html`): judges' quick links, the proof table with every transaction
-linked, who it's for, the state machine, and a local simulator that mirrors
+linked, a live panel that reads the contract's current storage from the
+Stellar testnet Soroban RPC in the browser (read-only, no wallet), who it's
+for, the state machine, and a local simulator that mirrors
 the contract rules (create/proof/approve/refund/dispute/resolve/reputation)
 without any wallet.
 
